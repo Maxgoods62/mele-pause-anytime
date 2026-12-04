@@ -84,6 +84,10 @@ foreach (game IN ITEMS LE1 LE2 LE3)
     # Visual Studio generator escapes its % signs, and the ASI would name "%%%LE1PauseAnytime.pdb%%%".
     target_link_options (PauseAnytime-${game} PRIVATE "/DELAYLOAD:d3dcompiler_47.dll"
       "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:PauseAnytime-${game}>")
+    target_precompile_headers (PauseAnytime-${game} PRIVATE
+      <algorithm> <array> <atomic> <cmath> <cstddef> <cstdint> <cstring>
+      <format> <mutex> <span> <string> <string_view> <utility> <vector>
+      )
     foreach (part IN ITEMS PauseAnytime Common LESDK)
       target_compile_options (${part}-${game} PRIVATE "${MELE_TRIM_PATHS}")
     endforeach ()
