@@ -281,14 +281,22 @@ for p in python3 python; do
     if "$p" -c '' >/dev/null 2>&1; then PYTHON="$p"; break; fi
 done
 
+# A path for a $PYTHON argument. Git Bash's python is a Windows program, and MSYS_NO_PATHCONV (above) stops Git Bash from
+# turning /d/a/... into D:/a/... for it, so it would open D:\d\a\... instead.
+py_path() { if (( IS_WSL )); then printf '%s' "$1"; else cygpath -m "$1"; fi; }
+
 sync_src() {
     local src="$1" dst="$2" manifest="$3"
     mkdir -p "$dst"
     if [[ -n "$PYTHON" ]]; then
-        "$PYTHON" -I - "$src" "$dst" "$manifest" <<'PY'
+        "$PYTHON" -I - "$(py_path "$src")" "$(py_path "$dst")" "$(py_path "$manifest")" <<'PY'
 import hashlib, json, os, shutil, sys
 
 src, dst, manifest = sys.argv[1], sys.argv[2], sys.argv[3]
+# os.walk of a folder python cannot see yields nothing: say so, or the build would run on whatever the copy holds.
+for d in (src, dst):
+    if not os.path.isdir(d):
+        sys.exit(f"build.sh: python sees no folder {d}")
 prev = {}
 if os.path.isfile(manifest):
     try:
@@ -352,7 +360,7 @@ load_msvc_env() {
     if [[ ! -f "$cache" || "$(head -n 1 "$cache" 2>/dev/null || true)" != "# key=$key" ]]; then
         [[ -n "$PYTHON" ]] || die "python3/python is needed to cache the MSVC environment for Ninja (or use MELE_GENERATOR=vs)"
         vcvars_win="$(wslpath -w "$VCVARS")"
-        "$PYTHON" -I - "$vcvars_win" "$cache" "$key" "$IS_WSL" <<'PY'
+        "$PYTHON" -I - "$vcvars_win" "$(py_path "$cache")" "$key" "$IS_WSL" <<'PY'
 import os, shlex, subprocess, sys
 
 vcvars_win, cache_path, key, is_wsl = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
@@ -391,7 +399,8 @@ for entry in env_map["PATH"].split(";"):
 
 def find_win_tool(exe):
     for d_u, d_w in zip(extra_paths, win_tool_paths):
-        cand = os.path.join(d_u, exe)
+        # A Windows python (Git Bash) opens the Windows path; WSL's python the /mnt/c one.
+        cand = os.path.join(d_w if os.name == "nt" else d_u, exe)
         if os.path.isfile(cand):
             return d_w.rstrip("\\") + "\\" + exe
     return ""
